@@ -1,5 +1,7 @@
 # Mite Check
 
+**[Open the app](https://mite-check.pages.dev)**
+
 A varroa mite record keeper for your phone. Type in how many mites you counted on the board, and it works out the mites per day and charts them through the season.
 
 If you want help counting, it can also look through photos of the board and suggest likely mites. **You** decide which are real.
