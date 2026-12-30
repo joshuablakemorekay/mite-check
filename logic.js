@@ -54,6 +54,6 @@ export const perDay = (mites, days) => Math.round((mites / days) * 10) / 10;
 export function toCsv(checks) {
   // A leading apostrophe stops a spreadsheet treating a note as a formula.
   const cell = (v) => { let s = String(v); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return `"${s.replaceAll('"', '""')}"`; };
-  const rows = checks.map((c) => [c.date, c.days, c.mites, perDay(c.mites, c.days), c.suggested, c.added, c.lookedOver ? "yes" : "no", cell(c.note)]);
-  return [["date", "days_on_hive", "mites", "mites_per_day", "ai_suggested", "added_by_hand", "whole_board_checked", "note"], ...rows].map((r) => r.join(",")).join("\r\n");
+  const rows = checks.map((c) => [c.date, c.days, c.mites, perDay(c.mites, c.days), c.method === "eye" ? "by eye" : "photos", c.method === "eye" ? "" : c.suggested, c.method === "eye" ? "" : c.added, c.lookedOver ? "yes" : "no", cell(c.note)]);
+  return [["date", "days_on_hive", "mites", "mites_per_day", "counted", "ai_suggested", "added_by_hand", "whole_board_checked", "note"], ...rows].map((r) => r.join(",")).join("\r\n");
 }

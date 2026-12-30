@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone, so it works at the apiary with no signal.
 // Change VERSION whenever any file changes.
-const VERSION = "mite-check-2";
+const VERSION = "mite-check-3";
 const FILES = ["./", "index.html", "style.css", "app.js", "logic.js", "worker.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png",
   "model/varroa.onnx", "vendor/ort.wasm.min.mjs", "vendor/ort-wasm-simd-threaded.mjs", "vendor/ort-wasm-simd-threaded.wasm"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

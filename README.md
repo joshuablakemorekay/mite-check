@@ -1,10 +1,16 @@
 # Mite Check
 
-Count varroa mites on a sticky board with your phone. You photograph the board, the app points out likely mites, and **you** decide which are real. It then works out the mites per day and charts them over time.
+A varroa mite record keeper for your phone. Type in how many mites you counted on the board, and it works out the mites per day and charts them through the season.
 
-Varroa is a mite that weakens honey bee colonies. Beekeepers often slide a board under the hive and count the mites that fall on it, which is slow and fiddly work.
+If you want help counting, it can also look through photos of the board and suggest likely mites. **You** decide which are real.
 
-## How it works
+Varroa is a mite that weakens honey bee colonies. Beekeepers often slide a board under the hive and count the mites that fall on it, then compare the number through the year.
+
+## Recording a count
+
+Enter the date, how many days the board was in and how many mites you found. Counts are kept in your browser, work offline and can be downloaded as a spreadsheet.
+
+## Counting from photos
 
 1. Take four photos, one for each quarter of the board.
 2. The AI looks through each photo in small overlapping squares.
@@ -13,7 +19,7 @@ Varroa is a mite that weakens honey bee colonies. Beekeepers often slide a board
 
 The AI runs inside the browser, so photos never leave the phone. After the first visit it's designed to work offline.
 
-## How accurate is it?
+## How accurate is the photo helper?
 
 Tested on 14 photos of Spanish boards with 269 mites labelled by people, before any human checking:
 
@@ -33,6 +39,7 @@ Mite drop is only a rough guide. This isn't a disease test, and a low count does
 
 - **Two sets of labels, two different scores.** The dataset's CSV file is missing 42 mites that are in its XML files. My first scores were wrong until I found that.
 - **A model that finds nearly everything can still be a bad counter.** The first one I tried found 99% of the mites, but over half of its suggestions were wrong.
+- **The simplest part may be the most useful.** The AI still needs a person to check the whole board, so for one hive, counting by eye may be quicker. That's why the record comes first and the AI is optional.
 - **Design around the mistakes.** No model I tried was good enough to count alone, so the person has the final say.
 
 ## Run it

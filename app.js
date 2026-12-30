@@ -3,7 +3,8 @@ import { TILE, planTiles, mergeBoxes, perDay, toCsv } from "./logic.js";
 const $ = (id) => document.getElementById(id);
 const KEY = "mite-check.v1";
 const PARTS_X = 3, PARTS_Y = 4;
-let run = null;      // the check in progress
+let run = null;      // the photo count in progress
+let byEye = true;    // which kind of count the form is for
 let worker = null, nextId = 0;
 const waiting = new Map();
 
@@ -33,7 +34,7 @@ function home() {
   $("checks").replaceChildren(...[...checks].reverse().map((c) => {
     const li = document.createElement("li"), what = document.createElement("div"), small = document.createElement("small");
     what.textContent = niceDate(c.date);
-    small.textContent = `${c.mites} in ${c.days} ${c.days === 1 ? "day" : "days"}${c.lookedOver ? "" : ", part checked"}${c.note ? ". " + c.note : ""}`;
+    small.textContent = `${c.mites} in ${c.days} ${c.days === 1 ? "day" : "days"}, ${c.method === "eye" ? "by eye" : "from photos"}${c.lookedOver ? "" : ", part checked"}${c.note ? ". " + c.note : ""}`;
     what.append(small);
     const n = document.createElement("b"); n.textContent = perDay(c.mites, c.days);
     const del = document.createElement("button"); del.className = "quiet"; del.textContent = "Delete";
@@ -163,18 +164,25 @@ async function nextPhoto() { if (run.at < run.photos.length - 1) await openPhoto
 
 function finish() {
   const all = run.photos.flatMap((p) => p.marks).filter((m) => m.mite), { days, date, note, lookedOver, suggested } = run;
-  const check = { id: crypto.randomUUID?.() ?? String(Date.now() + Math.random()), date, days, note, mites: all.length, suggested, added: all.filter((m) => m.byHand).length, lookedOver };
+  const check = { id: newId(), date, days, note, mites: all.length, method: "photos", suggested, added: all.filter((m) => m.byHand).length, lookedOver };
   const ok = save([...load(), check]);
+  endRun(); showResult(check, ok);
+}
+const newId = () => crypto.randomUUID?.() ?? String(Date.now() + Math.random());
+function showResult(check, ok) {
+  const { days, lookedOver } = check;
   $("perDay").textContent = `${perDay(check.mites, days)} mites per day`;
   $("sum").textContent = `You counted ${check.mites} ${check.mites === 1 ? "mite" : "mites"} over ${days} ${days === 1 ? "day" : "days"}.${ok ? "" : " This browser wouldn’t save it, so write it down."}`;
   $("unchecked").hidden = lookedOver;
-  endRun(); show("result");
+  show("result");
 }
 const guard = (job) => async (...a) => { const me = run; try { await job(...a); } catch (e) { if (me?.stopped) return; console.error(e); endRun(); show("setup"); warn("That didn’t work. Try fewer photos, or save them as JPG first."); } };
 function warn(text) { $("warning").textContent = text; $("warning").hidden = !text; }
 
 // ---------- buttons ----------
-$("new").onclick = () => { const now = new Date(); $("date").value = $("date").max = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; $("photos").value = ""; $("note").value = ""; warn(""); show("setup"); };
+function openSetup(eye) { byEye = eye; $("setupTitle").textContent = eye ? "Record a count" : "Count from photos"; $("go").textContent = eye ? "Save count" : "Find mites"; $("byEye").hidden = !eye; $("byPhoto").hidden = eye; $("mites").disabled = !eye; $("photos").disabled = eye; $("mites").required = eye; $("mites").value = ""; const now = new Date(); $("date").value = $("date").max = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; $("photos").value = ""; $("note").value = ""; warn(""); show("setup"); }
+$("new").onclick = () => openSetup(true);
+$("newPhotos").onclick = () => openSetup(false);
 for (const b of document.querySelectorAll("[data-home]")) b.onclick = home;
 $("photos").onchange = guard(async () => {
   warn("");
@@ -184,7 +192,14 @@ $("photos").onchange = guard(async () => {
     if (small) return warn(`${f.name} is a small photo, so mites may be too blurry to find. Use the original rather than one sent by WhatsApp.`);
   }
 });
-$("form").onsubmit = (e) => { e.preventDefault(); run = { files: [...$("photos").files], days: $("days").valueAsNumber, date: $("date").value, note: $("note").value.trim(), photos: [], lookedOver: true, stopped: false }; show("working"); guard(findMites)(run); };
+$("form").onsubmit = (e) => {
+  e.preventDefault();
+  if (byEye) {
+    const check = { id: newId(), date: $("date").value, days: $("days").valueAsNumber, note: $("note").value.trim(), mites: $("mites").valueAsNumber, method: "eye", suggested: 0, added: 0, lookedOver: true };
+    return showResult(check, save([...load(), check]));
+  }
+  run = { files: [...$("photos").files], days: $("days").valueAsNumber, date: $("date").value, note: $("note").value.trim(), photos: [], lookedOver: true, stopped: false }; show("working"); guard(findMites)(run);
+};
 $("cancel").onclick = home;
 $("yes").onclick = () => answer(true);
 $("no").onclick = () => answer(false);
