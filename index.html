@@ -18,13 +18,20 @@
   <h1>Mite Check</h1>
   <p class="lead">Keep a record of the varroa mites on your board, and see how the number changes through the season.</p>
   <button class="main" id="new">Record a count</button>
-  <button class="second" id="newPhotos">Count from photos</button>
+  <div class="pair"><button id="newPhotos">Count from photos</button><button id="newTreatment">Add a treatment</button></div>
   <p class="hint">Counting from photos is a helper. The AI suggests likely mites, and you check them.</p>
   <div id="history" hidden>
     <h2>Mites per day</h2>
     <div id="chart"></div>
+    <p class="hint" id="treatKey" hidden>Blue marks are treatments. Mite drop often goes up while one is working, because dying mites fall onto the board.</p>
     <p class="hint" id="key" hidden>A hollow dot means part of that board was skipped.</p>
     <ul id="checks"></ul>
+  </div>
+  <div id="safe">
+    <h2>Keep your records safe</h2>
+    <p id="backupNote"></p>
+    <div class="pair"><button id="backup">Save a backup</button><button id="restore">Restore a backup</button></div>
+    <input id="restoreFile" type="file" accept=".json,application/json" aria-label="Backup file" hidden>
     <button class="quiet" id="export">Download as a spreadsheet</button>
   </div>
   <details>
@@ -32,7 +39,7 @@
     <p>The AI only suggests mites in photos. In our test on 14 photos of Spanish boards, the AI pointed out 84% of the mites people had labelled and missed the rest. It hasn’t been tested on UK boards, and it may have seen some of those photos in training.</p>
     <p>Mite drop is a rough guide, so don’t choose a treatment from this number alone. A low count doesn’t mean a healthy hive, and this app can’t spot disease.</p>
     <p>In England or Wales, if you suspect foulbrood, small hive beetle or Tropilaelaps, you must tell the <a href="https://www.nationalbeeunit.com/">National Bee Unit</a> straight away.</p>
-    <p>Photos stay on this phone and aren’t saved by the app. Your counts are kept in this browser, so clearing its data deletes them. Download the spreadsheet now and then as a backup.</p>
+    <p>Photos stay on this phone and aren’t saved by the app. Your counts are kept in this browser, so clearing its data deletes them. Save a backup now and then.</p>
     <p>Mite-finding model: <a href="https://github.com/jodivaso/varrodetector">VarroDetector</a> by Yániz, Divasón and colleagues. Free software under the AGPL-3.0 licence: <a href="https://github.com/joshuablakemorekay/mite-check">see the source code</a>.</p>
   </details>
 </section>
@@ -58,6 +65,26 @@
     </div>
     <p id="warning" class="warning" role="alert" hidden></p>
     <button class="main" id="go">Save count</button>
+    <button type="button" class="quiet" id="deleteCount" hidden>Delete this count</button>
+  </form>
+</section>
+
+<section id="treatment" hidden>
+  <button class="back" data-home>Back</button>
+  <h1 tabindex="-1" id="treatmentTitle">Add a treatment</h1>
+  <form id="treatmentForm">
+    <label for="tName">Treatment</label>
+    <input id="tName" list="tNames" maxlength="40" autocomplete="off" required>
+    <datalist id="tNames"><option>Apivar</option><option>Api-Bioxal</option><option>Apiguard</option><option>ApiLife Var</option><option>Formic Pro</option></datalist>
+    <label for="tDate">Date you gave it</label>
+    <input id="tDate" type="date" required>
+    <label for="tEnd">Date it came out <span>(if it stays in the hive)</span></label>
+    <input id="tEnd" type="date">
+    <label for="tNote">Note <span>(optional)</span></label>
+    <input id="tNote" maxlength="120" autocomplete="off">
+    <p class="hint">This only marks the chart. Keep your full treatment record, with the batch number, in your hive records.</p>
+    <button class="main" id="tGo">Save treatment</button>
+    <button type="button" class="quiet" id="deleteTreatment" hidden>Delete this treatment</button>
   </form>
 </section>
 
