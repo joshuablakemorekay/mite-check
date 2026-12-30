@@ -1,16 +1,28 @@
-import { TILE, planTiles, mergeBoxes, perDay, toCsv } from "./logic.js";
+import { TILE, planTiles, mergeBoxes, perDay, toCsv, makeBackup, readBackup, addMissing } from "./logic.js";
 
 const $ = (id) => document.getElementById(id);
-const KEY = "mite-check.v1";
+const KEYS = { checks: "mite-check.v1", treatments: "mite-check.treatments.v1" };
+const CHANGES = "mite-check.changes"; // how many changes since the last backup
 const PARTS_X = 3, PARTS_Y = 4;
 let run = null;      // the photo count in progress
+let editing = null;  // the saved record being edited, if any
 let byEye = true;    // which kind of count the form is for
 let worker = null, nextId = 0;
 const waiting = new Map();
 
 // ---------- saved checks ----------
-function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } }
-function save(checks) { try { localStorage.setItem(KEY, JSON.stringify(checks)); return true; } catch { return false; } }
+function load(kind) { try { const v = JSON.parse(localStorage.getItem(KEYS[kind])); return Array.isArray(v) ? v : []; } catch { return []; } }
+function save(kind, list) {
+  try { localStorage.setItem(KEYS[kind], JSON.stringify(list)); localStorage.setItem(CHANGES, changes() + 1); } catch { return false; }
+  navigator.storage?.persist?.().catch(() => {}); // asks the browser not to clear the records
+  return true;
+}
+function changes() { try { return Number(localStorage.getItem(CHANGES)) || 0; } catch { return 0; } }
+const put = (kind, record) => save(kind, [...load(kind).filter((r) => r.id !== record.id), record]);
+function remove(kind, record, what) {
+  save(kind, load(kind).filter((r) => r.id !== record.id)); home();
+  toast(`${what} deleted`, () => { put(kind, record); home(); });
+}
 
 function show(id) {
   for (const s of document.querySelectorAll("main > section")) s.hidden = s.id !== id;
@@ -27,41 +39,63 @@ function toast(text, undo) {
 
 const niceDate = (d) => new Date(d + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
+const many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 function home() {
-  endRun(); show("home");
-  const checks = load().sort((a, b) => a.date.localeCompare(b.date));
-  $("history").hidden = !checks.length;
-  $("checks").replaceChildren(...[...checks].reverse().map((c) => {
-    const li = document.createElement("li"), what = document.createElement("div"), small = document.createElement("small");
-    what.textContent = niceDate(c.date);
-    small.textContent = `${c.mites} in ${c.days} ${c.days === 1 ? "day" : "days"}, ${c.method === "eye" ? "by eye" : "from photos"}${c.lookedOver ? "" : ", part checked"}${c.note ? ". " + c.note : ""}`;
-    what.append(small);
-    const n = document.createElement("b"); n.textContent = perDay(c.mites, c.days);
-    const del = document.createElement("button"); del.className = "quiet"; del.textContent = "Delete";
-    del.setAttribute("aria-label", `Delete the check from ${niceDate(c.date)}`);
-    del.onclick = () => { const before = load(); save(before.filter((x) => x.id !== c.id)); home(); toast("Check deleted", () => { save(before); home(); }); };
-    li.append(what, n, del); return li;
+  endRun(); editing = null; show("home");
+  const byDate = (a, b) => a.date.localeCompare(b.date), checks = load("checks").sort(byDate), treatments = load("treatments").sort(byDate);
+  const all = [...treatments.map((t) => ({ t, date: t.date })), ...checks.map((c) => ({ c, date: c.date }))].sort(byDate).reverse();
+  $("history").hidden = !all.length;
+  $("checks").replaceChildren(...all.map(({ c, t, date }) => {
+    const li = document.createElement("li"), what = document.createElement("div"), small = document.createElement("small"), n = document.createElement("b"), edit = document.createElement("button");
+    what.textContent = niceDate(date); edit.className = "quiet"; edit.textContent = "Edit";
+    if (c) {
+      small.textContent = `${c.mites} in ${many(c.days, "day")}, ${c.method === "eye" ? "by eye" : "from photos"}${c.corrected ? ", corrected" : ""}${c.lookedOver ? "" : ", part checked"}${c.note ? ". " + c.note : ""}`;
+      n.textContent = perDay(c.mites, c.days);
+      edit.setAttribute("aria-label", `Edit the count from ${niceDate(date)}`); edit.onclick = () => openSetup(true, c);
+    } else {
+      const name = document.createElement("span"); name.className = "treat"; name.textContent = t.name; what.append(document.createElement("br"), name);
+      small.textContent = `Treatment${t.end ? `, out ${niceDate(t.end)}` : ""}${t.note ? ". " + t.note : ""}`;
+      edit.setAttribute("aria-label", `Edit ${t.name} from ${niceDate(date)}`); edit.onclick = () => openTreatment(t);
+    }
+    what.append(small); li.append(what, n, edit); return li;
   }));
-  drawChart(checks);
+  drawChart(checks, treatments);
+  const due = changes(), some = all.length > 0;
+  $("backup").hidden = $("export").hidden = !some;
+  $("backupNote").classList.toggle("due", some && due >= 3);
+  $("backupNote").textContent = !some ? "Moving from another phone? Restore the backup you saved there."
+    : due ? `Your records are only on this device. You’ve made ${many(due, "change")} since your last backup.` : "Your latest backup is up to date.";
 }
 
-function drawChart(checks) {
-  const W = 340, H = 170, L = 30, R = 14, T = 14, B = 26, NS = "http://www.w3.org/2000/svg";
-  $("key").hidden = checks.length < 2 || checks.every((c) => c.lookedOver);
-  $("chart").replaceChildren(); if (checks.length < 2) return;
+function drawChart(checks, treatments) {
+  $("chart").replaceChildren();
+  $("key").hidden = $("treatKey").hidden = true;
+  if (!checks.length || checks.length + treatments.length < 2) return;
+  $("key").hidden = checks.every((c) => c.lookedOver); $("treatKey").hidden = !treatments.length;
+  const W = 340, L = 30, R = 14, B = 26, NS = "http://www.w3.org/2000/svg", BLUE = "#0b6bcb", day = (d) => Date.parse(d);
   const el = (n, a, text) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (text != null) e.textContent = text; return e; };
-  const v = checks.map((c) => perDay(c.mites, c.days)), t = checks.map((c) => Date.parse(c.date));
-  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((s) => s * 4 >= Math.max(...v, 1)) ?? Math.ceil(Math.max(...v) / 4);
-  const top = Math.ceil(Math.max(...v, 1) / step) * step, span = t.at(-1) - t[0];
-  const x = (i) => span ? L + ((t[i] - t[0]) / span) * (W - L - R) : (L + W - R) / 2, y = (n) => H - B - (n / top) * (H - T - B);
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Mites per day from ${niceDate(checks[0].date)} to ${niceDate(checks.at(-1).date)}: ${v.join(", ")}` });
+  const days = [...checks, ...treatments].flatMap((r) => [r.date, r.end || r.date]).sort(), first = days[0], last = days.at(-1), span = day(last) - day(first);
+  const x = (d) => span ? L + ((day(d) - day(first)) / span) * (W - L - R) : (L + W - R) / 2;
+  // Each treatment's name gets its own line if it would run into another one.
+  const ends = [], labels = treatments.map((t) => {
+    const width = t.name.length * 7 + 6, left = Math.max(0, Math.min(x(t.date) - 2, W - width));
+    let row = ends.findIndex((e) => e <= left); if (row < 0) row = ends.length; ends[row] = left + width;
+    return { t, left, row };
+  });
+  const T = 14 + ends.length * 15, H = T + 130 + B, v = checks.map((c) => perDay(c.mites, c.days)), max = Math.max(...v, 1);
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((s) => s * 4 >= max), top = Math.ceil(max / step) * step, y = (n) => H - B - (n / top) * 130;
+  const said = treatments.length ? `. Treatments: ${treatments.map((t) => `${t.name} on ${niceDate(t.date)}`).join(", ")}` : "";
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Mites per day: ${checks.map((c, i) => `${v[i]} on ${niceDate(c.date)}`).join(", ")}${said}` });
+  for (const { t } of labels) if (t.end) svg.append(el("rect", { x: x(t.date), y: T, width: Math.max(x(t.end) - x(t.date), 1), height: 130, fill: BLUE, opacity: 0.1 }));
   for (let n = 0; n <= top; n += step) svg.append(el("line", { x1: L, x2: W - R, y1: y(n), y2: y(n), stroke: "#c9d0ca" }), el("text", { x: L - 6, y: y(n) + 4, "text-anchor": "end" }, n));
-  svg.append(el("polyline", { points: v.map((n, i) => `${x(i)},${y(n)}`).join(" "), fill: "none", stroke: "#8c2f1b", "stroke-width": 2 }));
+  for (const { t, left, row } of labels) svg.append(el("line", { x1: x(t.date), x2: x(t.date), y1: 14 + row * 15, y2: H - B, stroke: BLUE, "stroke-width": 1.5, "stroke-dasharray": "4 3" }), el("text", { x: left + 3, y: 11 + row * 15, class: "t" }, t.name));
+  svg.append(el("polyline", { points: v.map((n, i) => `${x(checks[i].date)},${y(n)}`).join(" "), fill: "none", stroke: "#8c2f1b", "stroke-width": 2 }));
   // a hollow dot means part of the board was skipped
-  v.forEach((n, i) => svg.append(el("circle", { cx: x(i), cy: y(n), r: 4.5, fill: checks[i].lookedOver ? "#8c2f1b" : "#f3f5f1", stroke: "#8c2f1b", "stroke-width": 2 })));
+  v.forEach((n, i) => svg.append(el("circle", { cx: x(checks[i].date), cy: y(n), r: 4.5, fill: checks[i].lookedOver ? "#8c2f1b" : "#f3f5f1", stroke: "#8c2f1b", "stroke-width": 2 })));
   const short = (d) => new Date(d + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  svg.append(el("text", { x: L, y: H - 6 }, short(checks[0].date)));
-  if (span) svg.append(el("text", { x: W - R, y: H - 6, "text-anchor": "end" }, short(checks.at(-1).date)));
+  svg.append(el("text", { x: L, y: H - 6 }, short(first)));
+  if (span) svg.append(el("text", { x: W - R, y: H - 6, "text-anchor": "end" }, short(last)));
   $("chart").append(svg);
 }
 
@@ -165,7 +199,7 @@ async function nextPhoto() { if (run.at < run.photos.length - 1) await openPhoto
 function finish() {
   const all = run.photos.flatMap((p) => p.marks).filter((m) => m.mite), { days, date, note, lookedOver, suggested } = run;
   const check = { id: newId(), date, days, note, mites: all.length, method: "photos", suggested, added: all.filter((m) => m.byHand).length, lookedOver };
-  const ok = save([...load(), check]);
+  const ok = put("checks", check);
   endRun(); showResult(check, ok);
 }
 const newId = () => crypto.randomUUID?.() ?? String(Date.now() + Math.random());
@@ -180,7 +214,34 @@ const guard = (job) => async (...a) => { const me = run; try { await job(...a); 
 function warn(text) { $("warning").textContent = text; $("warning").hidden = !text; }
 
 // ---------- buttons ----------
-function openSetup(eye) { byEye = eye; $("setupTitle").textContent = eye ? "Record a count" : "Count from photos"; $("go").textContent = eye ? "Save count" : "Find mites"; $("byEye").hidden = !eye; $("byPhoto").hidden = eye; $("mites").disabled = !eye; $("photos").disabled = eye; $("mites").required = eye; $("mites").value = ""; const now = new Date(); $("date").value = $("date").max = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; $("photos").value = ""; $("note").value = ""; warn(""); show("setup"); }
+function localToday() { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; }
+function openSetup(eye, old = null) {
+  byEye = eye; editing = old; warn("");
+  $("setupTitle").textContent = old ? "Edit count" : eye ? "Record a count" : "Count from photos";
+  $("go").textContent = old ? "Save changes" : eye ? "Save count" : "Find mites";
+  $("byEye").hidden = $("mites").disabled = !eye; $("byPhoto").hidden = $("photos").disabled = eye; $("deleteCount").hidden = !old;
+  $("date").max = localToday(); $("date").value = old?.date ?? localToday();
+  $("days").value = old?.days ?? 7; $("mites").value = old?.mites ?? ""; $("note").value = old?.note ?? ""; $("photos").value = "";
+  show("setup");
+}
+function openTreatment(old = null) {
+  editing = old;
+  $("treatmentTitle").textContent = old ? "Edit treatment" : "Add a treatment"; $("tGo").textContent = old ? "Save changes" : "Save treatment"; $("deleteTreatment").hidden = !old;
+  $("tName").value = old?.name ?? ""; $("tDate").max = localToday(); $("tDate").value = old?.date ?? localToday(); $("tEnd").min = $("tDate").value; $("tEnd").value = old?.end ?? ""; $("tNote").value = old?.note ?? "";
+  show("treatment");
+}
+const NOT_SAVED = "This browser wouldn’t save it, so write it down.";
+$("newTreatment").onclick = () => openTreatment();
+$("tDate").onchange = () => { $("tEnd").min = $("tDate").value; };
+$("tName").oninput = () => $("tName").setCustomValidity("");
+$("treatmentForm").onsubmit = (e) => {
+  e.preventDefault(); const name = $("tName").value.trim();
+  if (!name) { $("tName").setCustomValidity("Type the treatment’s name"); return $("tName").reportValidity(); }
+  const ok = put("treatments", { id: editing?.id ?? newId(), name, date: $("tDate").value, end: $("tEnd").value, note: $("tNote").value.trim() });
+  home(); toast(ok ? "Treatment saved" : NOT_SAVED);
+};
+$("deleteTreatment").onclick = () => remove("treatments", editing, "Treatment");
+$("deleteCount").onclick = () => remove("checks", editing, "Count");
 $("new").onclick = () => openSetup(true);
 $("newPhotos").onclick = () => openSetup(false);
 for (const b of document.querySelectorAll("[data-home]")) b.onclick = home;
@@ -195,8 +256,14 @@ $("photos").onchange = guard(async () => {
 $("form").onsubmit = (e) => {
   e.preventDefault();
   if (byEye) {
-    const check = { id: newId(), date: $("date").value, days: $("days").valueAsNumber, note: $("note").value.trim(), mites: $("mites").valueAsNumber, method: "eye", suggested: 0, added: 0, lookedOver: true };
-    return showResult(check, save([...load(), check]));
+    const typed = { date: $("date").value, days: $("days").valueAsNumber, note: $("note").value.trim(), mites: $("mites").valueAsNumber };
+    if (editing) {
+      const corrected = editing.corrected || (editing.method !== "eye" && editing.mites !== typed.mites);
+      const ok = put("checks", { ...editing, ...typed, corrected });
+      home(); return toast(ok ? "Changes saved" : NOT_SAVED);
+    }
+    const check = { id: newId(), ...typed, method: "eye", suggested: 0, added: 0, lookedOver: true };
+    return showResult(check, put("checks", check));
   }
   run = { files: [...$("photos").files], days: $("days").valueAsNumber, date: $("date").value, note: $("note").value.trim(), photos: [], lookedOver: true, stopped: false }; show("working"); guard(findMites)(run);
 };
@@ -207,7 +274,30 @@ $("undo").onclick = () => { run.card--; showCard(); };
 $("next").onclick = guard(async () => { if (++run.part < PARTS_X * PARTS_Y) { showPart(); window.scrollTo(0, 0); } else await nextPhoto(); });
 $("prev").onclick = () => { run.part--; showPart(); };
 $("skip").onclick = guard(async () => { run.lookedOver = false; await nextPhoto(); });
-$("export").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + toCsv(load())], { type: "text/csv" })); a.download = "mite-checks.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+function download(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+$("export").onclick = () => download("mite-checks.csv", "\ufeff" + toCsv(load("checks"), load("treatments")), "text/csv");
+$("backup").onclick = async () => {
+  const name = `mite-check-backup-${localToday()}.json`, text = makeBackup(load("checks"), load("treatments")), file = new File([text], name, { type: "application/json" });
+  // iPhones handle the share sheet ("Save to Files") better than a download, above all from the Home Screen
+  if (/iPhone|iPad/.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); } catch (e) { return toast(e.name === "AbortError" ? "Backup cancelled" : "That didn’t work. Try again."); }
+  } else download(name, text, "application/json");
+  try { localStorage.setItem(CHANGES, 0); } catch { /* the reminder just stays */ }
+  home(); toast("Backup made. Keep a copy off this phone.");
+};
+$("restore").onclick = () => { $("restoreFile").value = ""; $("restoreFile").click(); };
+$("restoreFile").onchange = async () => {
+  const file = $("restoreFile").files[0]; if (!file) return;
+  const b = file.size < 5e6 ? readBackup(await file.text().catch(() => "")) : null;
+  if (!b) return toast("That isn’t a Mite Check backup. Nothing was changed.");
+  const before = { checks: load("checks"), treatments: load("treatments") }, c = addMissing(before.checks, b.checks), t = addMissing(before.treatments, b.treatments), added = c.added + t.added;
+  const bad = b.skipped ? ` ${many(b.skipped, "damaged record")} skipped.` : "";
+  if (!added) return toast(`Nothing new in that backup.${bad}`);
+  const undo = () => { save("checks", before.checks); save("treatments", before.treatments); home(); };
+  if (!save("checks", c.list) || !save("treatments", t.list)) { undo(); return toast("This browser wouldn’t save the records. Nothing was changed."); }
+  if (!before.checks.length && !before.treatments.length) try { localStorage.setItem(CHANGES, 0); } catch { /* the reminder just stays */ }
+  home(); toast(`${many(added, "record")} restored.${bad}`, undo);
+};
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 home();

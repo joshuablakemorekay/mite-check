@@ -8,7 +8,9 @@ Varroa is a mite that weakens honey bee colonies. Beekeepers often slide a board
 
 ## Recording a count
 
-Enter the date, how many days the board was in and how many mites you found. Counts are kept in your browser, work offline and can be downloaded as a spreadsheet.
+Enter the date, how many days the board was in and how many mites you found. Fix a mistake with **Edit**, and add treatments to see them marked on the chart.
+
+Records are kept in your browser and work offline. **Save a backup** makes a file you can restore on this phone or another one. Restoring only adds missing records, so it never overwrites what's there. You can also download everything as a spreadsheet.
 
 ## Counting from photos
 

@@ -51,9 +51,43 @@ export function mergeBoxes(boxes) {
 
 export const perDay = (mites, days) => Math.round((mites / days) * 10) / 10;
 
-export function toCsv(checks) {
+export function toCsv(checks, treatments = []) {
   // A leading apostrophe stops a spreadsheet treating a note as a formula.
-  const cell = (v) => { let s = String(v); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return `"${s.replaceAll('"', '""')}"`; };
-  const rows = checks.map((c) => [c.date, c.days, c.mites, perDay(c.mites, c.days), c.method === "eye" ? "by eye" : "photos", c.method === "eye" ? "" : c.suggested, c.method === "eye" ? "" : c.added, c.lookedOver ? "yes" : "no", cell(c.note)]);
-  return [["date", "days_on_hive", "mites", "mites_per_day", "counted", "ai_suggested", "added_by_hand", "whole_board_checked", "note"], ...rows].map((r) => r.join(",")).join("\r\n");
+  const cell = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return `"${s.replaceAll('"', '""')}"`; };
+  const rows = checks.map((c) => {
+    const eye = c.method === "eye";
+    return ["count", c.date, c.days, c.mites, perDay(c.mites, c.days), eye ? "by eye" : "photos", eye ? "" : c.suggested, eye ? "" : c.added, c.lookedOver ? "yes" : "no", "", "", cell(c.note)];
+  }).concat(treatments.map((t) => ["treatment", t.date, "", "", "", "", "", "", "", cell(t.name), t.end, cell(t.note)]));
+  rows.sort((a, b) => a[1].localeCompare(b[1]));
+  return [["type", "date", "days_on_hive", "mites", "mites_per_day", "counted", "ai_suggested", "added_by_hand", "whole_board_checked", "treatment", "treatment_out", "note"], ...rows].map((r) => r.join(",")).join("\r\n");
+}
+
+// ---------- backups ----------
+const isDate = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
+const whole = (n, low, high) => Number.isInteger(n) && n >= low && n <= high;
+const text = (s, max) => (typeof s === "string" ? s.slice(0, max) : "");
+
+// A backup file could be damaged or edited, so only known, sensible values are let in.
+function cleanCheck(c) {
+  if (!c || typeof c.id !== "string" || !c.id || !isDate(c.date) || !whole(c.days, 1, 60) || !whole(c.mites, 0, 20000)) return null;
+  return { id: c.id.slice(0, 80), date: c.date, days: c.days, mites: c.mites, note: text(c.note, 120), method: c.method === "eye" ? "eye" : "photos",
+    suggested: whole(c.suggested, 0, 20000) ? c.suggested : 0, added: whole(c.added, 0, 20000) ? c.added : 0, lookedOver: c.lookedOver !== false, corrected: c.corrected === true };
+}
+function cleanTreatment(t) {
+  const name = text(t?.name, 40).trim();
+  if (!t || typeof t.id !== "string" || !t.id || !isDate(t.date) || !name) return null;
+  return { id: t.id.slice(0, 80), date: t.date, end: isDate(t.end) && t.end >= t.date ? t.end : "", name, note: text(t.note, 120) };
+}
+export const makeBackup = (checks, treatments) => JSON.stringify({ app: "mite-check", format: 1, checks, treatments }, null, 1);
+export function readBackup(file) {
+  let b; try { b = JSON.parse(file.replace(/^\ufeff/, "")); } catch { return null; }
+  if (b?.app !== "mite-check" || !Array.isArray(b.checks) || !Array.isArray(b.treatments)) return null;
+  const checks = b.checks.map(cleanCheck).filter(Boolean), treatments = b.treatments.map(cleanTreatment).filter(Boolean);
+  return { checks, treatments, skipped: b.checks.length + b.treatments.length - checks.length - treatments.length };
+}
+// Only adds what's missing. Records already on the phone are never changed or removed.
+export function addMissing(here, incoming) {
+  const seen = new Set(here.map((r) => r.id)), extra = [];
+  for (const r of incoming) if (!seen.has(r.id)) { seen.add(r.id); extra.push(r); }
+  return { list: [...here, ...extra], added: extra.length };
 }
