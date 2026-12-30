@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Count varroa mites on a sticky board with your phone. Your photos never leave it.">
+<meta name="description" content="Keep a record of your varroa mite counts on your phone, with optional help counting from photos.">
 <meta name="theme-color" content="#f3f5f1">
 <title>Mite Check</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -16,8 +16,10 @@
 <main>
 <section id="home">
   <h1>Mite Check</h1>
-  <p class="lead">Photograph your varroa board. The app circles likely mites and you decide which are real.</p>
-  <button class="main" id="new">Check a board</button>
+  <p class="lead">Keep a record of the varroa mites on your board, and see how the number changes through the season.</p>
+  <button class="main" id="new">Record a count</button>
+  <button class="second" id="newPhotos">Count from photos</button>
+  <p class="hint">Counting from photos is a helper. The AI suggests likely mites, and you check them.</p>
   <div id="history" hidden>
     <h2>Mites per day</h2>
     <div id="chart"></div>
@@ -27,29 +29,35 @@
   </div>
   <details>
     <summary>What this can and can’t do</summary>
-    <p>In our test on 14 photos of Spanish boards, the AI pointed out 84% of the mites people had labelled and missed the rest. It hasn’t been tested on UK boards, and it may have seen some of those photos in training.</p>
+    <p>The AI only suggests mites in photos. In our test on 14 photos of Spanish boards, the AI pointed out 84% of the mites people had labelled and missed the rest. It hasn’t been tested on UK boards, and it may have seen some of those photos in training.</p>
     <p>Mite drop is a rough guide, so don’t choose a treatment from this number alone. A low count doesn’t mean a healthy hive, and this app can’t spot disease.</p>
     <p>In England or Wales, if you suspect foulbrood, small hive beetle or Tropilaelaps, you must tell the <a href="https://www.nationalbeeunit.com/">National Bee Unit</a> straight away.</p>
-    <p>Photos stay on this phone and aren’t saved by the app. Your counts are kept in this browser, so clearing its data deletes them.</p>
+    <p>Photos stay on this phone and aren’t saved by the app. Your counts are kept in this browser, so clearing its data deletes them. Download the spreadsheet now and then as a backup.</p>
     <p>Mite-finding model: <a href="https://github.com/jodivaso/varrodetector">VarroDetector</a> by Yániz, Divasón and colleagues. Free software under the AGPL-3.0 licence: <a href="https://github.com/joshuablakemorekay/mite-check">see the source code</a>.</p>
   </details>
 </section>
 
 <section id="setup" hidden>
   <button class="back" data-home>Back</button>
-  <h1 tabindex="-1">Your board</h1>
+  <h1 tabindex="-1" id="setupTitle">Record a count</h1>
   <form id="form">
     <label for="days">Days the board was in the hive</label>
     <input id="days" type="number" inputmode="numeric" min="1" max="60" step="1" value="7" required>
     <label for="date">Date you took it out</label>
     <input id="date" type="date" required>
+    <div id="byEye">
+    <label for="mites">Mites you counted</label>
+    <input id="mites" type="number" inputmode="numeric" min="0" max="20000" step="1" required>
+    </div>
     <label for="note">Note <span>(optional)</span></label>
     <input id="note" maxlength="120" autocomplete="off">
+    <div id="byPhoto">
     <label for="photos">Photos</label>
     <input id="photos" type="file" accept="image/*" multiple required>
     <p class="hint">Take four photos, one for each quarter of the board, without overlapping. Hold the phone flat above it in daylight, and check the mites look sharp.</p>
+    </div>
     <p id="warning" class="warning" role="alert" hidden></p>
-    <button class="main">Find mites</button>
+    <button class="main" id="go">Save count</button>
   </form>
 </section>
 

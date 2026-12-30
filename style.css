@@ -11,6 +11,7 @@ h2{font-size:1.125rem;margin:2.25rem 0 .5rem}
 button,input{font:inherit;color:inherit}
 button{min-height:3.25rem;width:100%;border:1.5px solid var(--ink);border-radius:.625rem;background:var(--paper);font-weight:600;cursor:pointer;touch-action:manipulation}
 button.main{background:var(--mite);border-color:var(--mite);color:#fff}
+button.second{margin-top:.75rem}
 button.quiet,button.back{border:0;background:none;color:var(--ink);text-decoration:underline;text-underline-offset:.2em;font-weight:500}
 button.back{width:auto;padding:0;min-height:2.75rem}
 :focus-visible{outline:3px solid var(--ring);outline-offset:2px}

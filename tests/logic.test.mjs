@@ -18,8 +18,12 @@ test("the same mite seen twice is counted once", () => {
   const b = (l, score) => ({ l, t: 0, r: l + 40, b: 40, score });
   const m = mergeBoxes([b(0, 0.5), b(3, 0.9), b(200, 0.4)]); assert.equal(m.length, 2); assert.equal(m[0].score, 0.9);
 });
+test("a count made by eye exports without AI numbers", () => {
+  const csv = toCsv([{ date: "2027-05-01", days: 7, mites: 0, method: "eye", suggested: 0, added: 0, lookedOver: true, note: "" }]);
+  assert.equal(csv.split("\r\n")[1], `2027-05-01,7,0,0,by eye,,,yes,""`);
+});
 test("mites per day", () => { assert.equal(perDay(10, 7), 1.4); assert.equal(perDay(0, 7), 0); });
 test("spreadsheet notes are safe", () => {
   const csv = toCsv([{ date: "2027-05-01", days: 7, mites: 14, suggested: 20, added: 1, lookedOver: true, note: '=1+1, "x"' }]);
-  assert.equal(csv.split("\r\n")[1], `2027-05-01,7,14,2,20,1,yes,"'=1+1, ""x"""`);
+  assert.equal(csv.split("\r\n")[1], `2027-05-01,7,14,2,photos,20,1,yes,"'=1+1, ""x"""`);
 });
